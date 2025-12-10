@@ -10,10 +10,11 @@
 #define RST_PIN   22    // RC522 RST
 #define BUZZER_PIN 4    // Buzzer pin
 
-const char* ssid = "Priyanshu 5g";
-const char* password = "Tomodachi";
+const char* ssid = "JioFiber-Jio5g";
+const char* password = "78907890";
 
-const char* serverUrl = "http://10.219.187.233:8081/api/attendance/";
+
+const char* serverUrl = "http://192.168.29.73:8081/api/attendance/";
 
 // RFID Reader
 MFRC522 mfrc522(SS_PIN, RST_PIN);
@@ -22,6 +23,13 @@ MFRC522 mfrc522(SS_PIN, RST_PIN);
 String lastCardUID = "";
 unsigned long lastScanTime = 0;
 const unsigned long SCAN_DELAY = 3000; // 3 seconds between scans
+
+
+void connectWiFi();
+void beep(int times, int duration);
+String getCardUID();
+void processAttendance(String cardUID);
+
 
 void setup() {
   Serial.begin(115200);
