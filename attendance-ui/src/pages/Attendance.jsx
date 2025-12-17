@@ -3,20 +3,73 @@ import React, { useState, useEffect } from "react";
 import { RefreshCw, Download } from "lucide-react";
 import LoadingSpinner from "../components/LoadingSpinner";
 import attendanceService from "../services/attendanceService";
+import schoolService from "../services/schoolService";
+// import auth context if you have it
+import { useAuth } from "../context/AuthContext";
 
 const Attendance = () => {
+  // const { user } = useAuth(); // if auth exists
+
   const [attendance, setAttendance] = useState([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [todayCount, setTodayCount] = useState(0);
 
+  // ✅ FILTER STATES
+  const [filters, setFilters] = useState({
+    classId: "",
+    sectionId: "",
+  });
+
+  const [classes, setClasses] = useState([]);
+  const [sections, setSections] = useState([]);
+
+  // =============================
+  // INITIAL LOAD
+  // =============================
   useEffect(() => {
     fetchTodaysAttendance();
-    // Auto-refresh every 30 seconds
+    fetchClasses();
+
     const interval = setInterval(fetchTodaysAttendance, 30000);
     return () => clearInterval(interval);
   }, []);
 
+  // =============================
+  // FETCH CLASSES
+  // =============================
+  const fetchClasses = async () => {
+    try {
+      const schoolId = 1; // user?.schoolId || 1
+      const data = await schoolService.getClassesBySchool(schoolId);
+      setClasses(data);
+    } catch (error) {
+      console.error("Error fetching classes:", error);
+    }
+  };
+
+  // =============================
+  // FETCH SECTIONS ON CLASS CHANGE
+  // =============================
+  const handleClassChange = async (classId) => {
+    setFilters({ classId, sectionId: "" });
+
+    if (!classId) {
+      setSections([]);
+      return;
+    }
+
+    try {
+      const data = await schoolService.getSectionsByClass(classId);
+      setSections(data);
+    } catch (error) {
+      console.error("Error fetching sections:", error);
+    }
+  };
+
+  // =============================
+  // FETCH ATTENDANCE
+  // =============================
   const fetchTodaysAttendance = async (showLoader = true) => {
     try {
       if (showLoader) setLoading(true);
@@ -37,27 +90,31 @@ const Attendance = () => {
     }
   };
 
+  // =============================
+  // EXPORT CSV
+  // =============================
   const handleExport = () => {
-    // Simple CSV export
     const headers = [
       "Student Name",
       "RFID UID",
+      "Class",
+      "Section",
       "Check-in Time",
       "Status",
       "Fee Status",
     ];
+
     const rows = attendance.map((record) => [
       record.student?.studentName || "N/A",
       record.rfidUid,
+      record.student?.classEntity?.className,
+      record.student?.section?.sectionName,
       record.checkInTime,
       record.status,
       record.feeStatusAtScan,
     ]);
 
-    const csvContent = [
-      headers.join(","),
-      ...rows.map((row) => row.join(",")),
-    ].join("\n");
+    const csvContent = [headers.join(","), ...rows.map(r => r.join(","))].join("\n");
 
     const blob = new Blob([csvContent], { type: "text/csv" });
     const url = window.URL.createObjectURL(blob);
@@ -67,42 +124,47 @@ const Attendance = () => {
     a.click();
   };
 
+  // =============================
+  // FILTER ATTENDANCE (FRONTEND)
+  // =============================
+  const filteredAttendance = attendance.filter((record) => {
+    if (filters.classId && record.student?.classEntity?.id !== Number(filters.classId)) {
+      return false;
+    }
+    if (filters.sectionId && record.student?.section?.id !== Number(filters.sectionId)) {
+      return false;
+    }
+    return true;
+  });
+
   if (loading) {
     return <LoadingSpinner message="Loading today's attendance..." />;
   }
 
-  const containerStyle = {
-    padding: "2rem",
-  };
-
+  // =============================
+  // STYLES
+  // =============================
+  const containerStyle = { padding: "2rem" };
   const headerStyle = {
     display: "flex",
     justifyContent: "space-between",
     alignItems: "center",
     marginBottom: "2rem",
   };
-
   const cardStyle = {
     backgroundColor: "white",
     borderRadius: "0.75rem",
     padding: "1.5rem",
-    boxShadow: "0 1px 3px 0 rgba(0, 0, 0, 0.1)",
+    boxShadow: "0 1px 3px rgba(0,0,0,0.1)",
     border: "1px solid #e5e7eb",
   };
 
   return (
     <div style={containerStyle}>
+      {/* HEADER */}
       <div style={headerStyle}>
         <div>
-          <h1
-            style={{
-              fontSize: "2rem",
-              fontWeight: "700",
-              marginBottom: "0.5rem",
-            }}
-          >
-            Today's Attendance
-          </h1>
+          <h1 style={{ fontSize: "2rem", fontWeight: 700 }}>Today's Attendance</h1>
           <p style={{ color: "#6b7280", fontSize: "0.875rem" }}>
             {new Date().toLocaleDateString("en-US", {
               weekday: "long",
@@ -111,17 +173,11 @@ const Attendance = () => {
               day: "numeric",
             })}
           </p>
-          <p
-            style={{
-              color: "#10b981",
-              fontSize: "1rem",
-              fontWeight: "600",
-              marginTop: "0.5rem",
-            }}
-          >
+          <p style={{ color: "#10b981", fontWeight: 600, marginTop: "0.5rem" }}>
             Present: {todayCount} students
           </p>
         </div>
+
         <div style={{ display: "flex", gap: "1rem" }}>
           <button
             className="btn btn-secondary"
@@ -131,6 +187,7 @@ const Attendance = () => {
             <RefreshCw size={18} className={refreshing ? "spinning" : ""} />
             {refreshing ? "Refreshing..." : "Refresh"}
           </button>
+
           <button
             className="btn btn-primary"
             onClick={handleExport}
@@ -143,16 +200,43 @@ const Attendance = () => {
       </div>
 
       <div style={cardStyle}>
-        {attendance.length === 0 ? (
-          <div
-            style={{ textAlign: "center", padding: "3rem", color: "#6b7280" }}
+        {/* ✅ FILTER UI */}
+        <div style={{ display: "flex", gap: "1rem", marginBottom: "1.5rem" }}>
+          <select
+            value={filters.classId}
+            onChange={(e) => handleClassChange(e.target.value)}
+            className="form-select"
+            style={{ width: "200px" }}
           >
-            <p style={{ fontSize: "1.25rem", marginBottom: "0.5rem" }}>
-              No attendance records yet today
-            </p>
-            <p style={{ fontSize: "0.875rem" }}>
-              Records will appear here when students scan their RFID cards
-            </p>
+            <option value="">All Classes</option>
+            {classes.map((cls) => (
+              <option key={cls.id} value={cls.id}>
+                {cls.className}
+              </option>
+            ))}
+          </select>
+
+          <select
+            value={filters.sectionId}
+            onChange={(e) =>
+              setFilters({ ...filters, sectionId: e.target.value })
+            }
+            className="form-select"
+            style={{ width: "200px" }}
+            disabled={!filters.classId}
+          >
+            <option value="">All Sections</option>
+            {sections.map((sec) => (
+              <option key={sec.id} value={sec.id}>
+                {sec.sectionName}
+              </option>
+            ))}
+          </select>
+        </div>
+
+        {filteredAttendance.length === 0 ? (
+          <div style={{ textAlign: "center", padding: "3rem", color: "#6b7280" }}>
+            No attendance records found
           </div>
         ) : (
           <div style={{ overflowX: "auto" }}>
@@ -169,22 +253,18 @@ const Attendance = () => {
                 </tr>
               </thead>
               <tbody>
-                {attendance.map((record, index) => (
+                {filteredAttendance.map((record, index) => (
                   <tr key={record.id}>
                     <td>{index + 1}</td>
-                    <td style={{ fontWeight: "500" }}>
-                      {record.student?.studentName || "N/A"}
-                    </td>
-                    <td
-                      style={{ fontFamily: "monospace", fontSize: "0.875rem" }}
-                    >
-                      {record.rfidUid}
-                    </td>
+                    <td>{record.student?.studentName || "N/A"}</td>
+                    <td style={{ fontFamily: "monospace" }}>{record.rfidUid}</td>
                     <td>
                       {record.student?.classEntity?.className} -{" "}
                       {record.student?.section?.sectionName}
                     </td>
                     <td>{record.checkInTime}</td>
+
+                    {/* ✅ UPDATED STATUS BADGE */}
                     <td>
                       <span
                         className={`badge ${
@@ -192,12 +272,21 @@ const Attendance = () => {
                             ? "badge-success"
                             : record.status === "LATE"
                             ? "badge-warning"
+                            : record.status === "PRESENT_UNPAID"
+                            ? "badge-unpaid"
                             : "badge-danger"
                         }`}
                       >
-                        {record.status}
+                        {record.status === "PRESENT"
+                          ? "🟢 Present"
+                          : record.status === "LATE"
+                          ? "🟠 Late"
+                          : record.status === "PRESENT_UNPAID"
+                          ? "🟡 Unpaid"
+                          : "🔴 Absent"}
                       </span>
                     </td>
+
                     <td>
                       <span
                         className={`badge ${

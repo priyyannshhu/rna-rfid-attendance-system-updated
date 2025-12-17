@@ -1,10 +1,12 @@
+// ============================================
+// StudentService.java - ENHANCED
+// Location: src/main/java/com/attendance/service/StudentService.java
+// ============================================
 package com.attendance.service;
 
 import com.attendance.model.Student;
+import com.attendance.model.Student.FeeStatus;
 import com.attendance.repository.StudentRepository;
-import com.attendance.repository.ClassRepository;
-import com.attendance.repository.SchoolRepository;
-import com.attendance.repository.SectionRepository;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
@@ -20,38 +22,49 @@ import java.util.Optional;
 public class StudentService {
 
     private final StudentRepository studentRepository;
-    private final SchoolRepository schoolRepository;
-    private final ClassRepository classRepository;
-    private final SectionRepository sectionRepository;
 
     /**
      * Create new student
      */
     @Transactional
     public Student createStudent(Student student) {
-        log.info("Creating new student: {} with RFID: {}",
-                student.getStudentName(), student.getRfidUid());
+        log.info("Creating new student: {}", student.getStudentName());
 
-        // Check if RFID already exists
+        // Validate RFID UID uniqueness
         if (studentRepository.existsByRfidUid(student.getRfidUid())) {
-            throw new RuntimeException("RFID UID already registered: " + student.getRfidUid());
+            throw new RuntimeException("RFID UID already exists: " + student.getRfidUid());
         }
 
-        return studentRepository.save(student);
+        // Set default values
+        if (student.getIsActive() == null) {
+            student.setIsActive(true);
+        }
+        if (student.getAdmissionDate() == null) {
+            student.setAdmissionDate(LocalDate.now());
+        }
+
+        Student saved = studentRepository.save(student);
+        log.info("Student created successfully: ID={}, Name={}, School={}", 
+                saved.getId(), 
+                saved.getStudentName(), 
+                saved.getSchool().getSchoolName());
+
+        return saved;
     }
 
     /**
-     * Get all students
-     */
-    public List<Student> getAllStudents() {
-        return studentRepository.findAll();
-    }
-
-    /**
-     * Get all active students
+     * Get all active students (all schools)
      */
     public List<Student> getAllActiveStudents() {
         return studentRepository.findByIsActiveTrue();
+    }
+
+    /**
+     * 🔥 NEW: Get students by school
+     */
+    public List<Student> getStudentsBySchool(Long schoolId) {
+        log.info("Fetching students for school ID: {}", schoolId);
+        return studentRepository.findBySchoolIdAndIsActiveTrue(schoolId);
     }
 
     /**
@@ -85,38 +98,50 @@ public class StudentService {
         existingStudent.setParentPhone(updatedStudent.getParentPhone());
         existingStudent.setEmail(updatedStudent.getEmail());
         existingStudent.setAddress(updatedStudent.getAddress());
-
-        // Update fee information
-        existingStudent.setFeePaid(updatedStudent.getFeePaid());
-        existingStudent.setFeeAmount(updatedStudent.getFeeAmount());
-        existingStudent.setFeeDueDate(updatedStudent.getFeeDueDate());
-
-        if (updatedStudent.getFeePaid() == Student.FeeStatus.YES) {
-            existingStudent.setFeePaidDate(LocalDate.now());
+        
+        // Update academic info
+        if (updatedStudent.getSchool() != null) {
+            existingStudent.setSchool(updatedStudent.getSchool());
+        }
+        if (updatedStudent.getClassEntity() != null) {
+            existingStudent.setClassEntity(updatedStudent.getClassEntity());
+        }
+        if (updatedStudent.getSection() != null) {
+            existingStudent.setSection(updatedStudent.getSection());
         }
 
-        log.info("Updated student: {} (ID: {})", existingStudent.getStudentName(), id);
+        // Update fee info
+        existingStudent.setFeePaid(updatedStudent.getFeePaid());
+        existingStudent.setFeeAmount(updatedStudent.getFeeAmount());
+        existingStudent.setFeePaidDate(updatedStudent.getFeePaidDate());
+        existingStudent.setFeeDueDate(updatedStudent.getFeeDueDate());
 
-        return studentRepository.save(existingStudent);
+        Student saved = studentRepository.save(existingStudent);
+        log.info("Student updated: ID={}, Name={}", saved.getId(), saved.getStudentName());
+
+        return saved;
     }
 
     /**
      * Update fee status
      */
     @Transactional
-    public Student updateFeeStatus(Long id, Student.FeeStatus feeStatus) {
+    public Student updateFeeStatus(Long id, FeeStatus feeStatus) {
         Student student = studentRepository.findById(id)
                 .orElseThrow(() -> new RuntimeException("Student not found with ID: " + id));
 
+        FeeStatus oldStatus = student.getFeePaid();
         student.setFeePaid(feeStatus);
 
-        if (feeStatus == Student.FeeStatus.YES) {
+        if (feeStatus == FeeStatus.YES) {
             student.setFeePaidDate(LocalDate.now());
         }
 
-        log.info("Updated fee status for student: {} to {}", student.getStudentName(), feeStatus);
+        Student saved = studentRepository.save(student);
+        log.info("Fee status updated for student {}: {} -> {}", 
+                student.getStudentName(), oldStatus, feeStatus);
 
-        return studentRepository.save(student);
+        return saved;
     }
 
     /**
@@ -130,21 +155,29 @@ public class StudentService {
         student.setIsActive(false);
         studentRepository.save(student);
 
-        log.info("Deactivated student: {} (ID: {})", student.getStudentName(), id);
+        log.info("Student soft deleted: ID={}, Name={}", id, student.getStudentName());
     }
 
     /**
      * Get students by class and section
      */
     public List<Student> getStudentsByClassAndSection(Long classId, Long sectionId) {
-        return studentRepository.findByClassEntityIdAndSectionId(classId, sectionId);
+        return studentRepository.findByClassEntityIdAndSectionIdAndIsActiveTrue(classId, sectionId);
     }
 
     /**
-     * Get students with unpaid fees
+     * Get students with unpaid fees (all schools)
      */
     public List<Student> getStudentsWithUnpaidFees() {
-        return studentRepository.findByFeePaidAndIsActiveTrue(Student.FeeStatus.NO);
+        return studentRepository.findByFeePaidAndIsActiveTrue(FeeStatus.NO);
+    }
+
+    /**
+     * 🔥 NEW: Get students with unpaid fees by school
+     */
+    public List<Student> getStudentsWithUnpaidFeesBySchool(Long schoolId) {
+        log.info("Fetching unpaid fees for school: {}", schoolId);
+        return studentRepository.findBySchoolIdAndFeePaidAndIsActiveTrue(schoolId, FeeStatus.NO);
     }
 
     /**
@@ -162,9 +195,37 @@ public class StudentService {
     }
 
     /**
-     * Get count of students with unpaid fees
+     * Get unpaid fees count
      */
     public long getUnpaidFeesCount() {
-        return studentRepository.countByFeePaidAndIsActiveTrue(Student.FeeStatus.NO);
+        return studentRepository.countByFeePaidAndIsActiveTrue(FeeStatus.NO);
+    }
+
+    /**
+     * 🔥 NEW: Get unpaid fees count by school
+     */
+    public long getUnpaidFeesCountBySchool(Long schoolId) {
+        return studentRepository.countBySchoolIdAndFeePaidAndIsActiveTrue(schoolId, FeeStatus.NO);
+    }
+
+    /**
+     * 🔥 NEW: Get total students count by school
+     */
+    public long getTotalStudentsBySchool(Long schoolId) {
+        return studentRepository.countBySchoolIdAndIsActiveTrue(schoolId);
+    }
+
+    /**
+     * 🔥 NEW: Get students by class
+     */
+    public List<Student> getStudentsByClass(Long classId) {
+        return studentRepository.findByClassEntityIdAndIsActiveTrue(classId);
+    }
+
+    /**
+     * 🔥 NEW: Get students by section
+     */
+    public List<Student> getStudentsBySection(Long sectionId) {
+        return studentRepository.findBySectionIdAndIsActiveTrue(sectionId);
     }
 }

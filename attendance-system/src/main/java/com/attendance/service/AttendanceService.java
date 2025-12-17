@@ -24,12 +24,12 @@ public class AttendanceService {
     private final StudentRepository studentRepository;
 
     /**
-     * MAIN METHOD - Called when ESP32 scans RFID card
-     * This handles all the business logic for attendance marking
+     * ⭐ MODIFIED: Mark attendance with support for unpaid students
+     * NOW: Unpaid students can scan and get PRESENT_UNPAID status (Yellow)
      */
     @Transactional
     public Map<String, Object> markAttendance(String rfidUid) {
-        log.info("Attendance request received for RFID: {}", rfidUid);
+        log.info("📱 Attendance request received for RFID: {}", rfidUid);
 
         Map<String, Object> response = new HashMap<>();
 
@@ -38,30 +38,21 @@ public class AttendanceService {
                 .orElse(null);
 
         if (student == null) {
-            log.warn("Student not found for RFID: {}", rfidUid);
+            log.warn("❌ Student not found for RFID: {}", rfidUid);
             response.put("status", "error");
             response.put("message", "Student not registered");
             return response;
         }
 
-        log.info("Student found: {} (ID: {})", student.getStudentName(), student.getId());
+        log.info("✅ Student found: {} (ID: {}, Fee: {})", 
+                student.getStudentName(), student.getId(), student.getFeePaid());
 
-        // Step 2: Check fee status
-        if (student.getFeePaid() == Student.FeeStatus.NO) {
-            log.warn("Fee not paid for student: {}", student.getStudentName());
-            response.put("status", "denied");
-            response.put("message", "Fee payment required. Please contact office.");
-            response.put("studentName", student.getStudentName());
-            response.put("studentId", student.getId());
-            return response;
-        }
-
-        // Step 3: Check if already marked today
+        // Step 2: Check if already marked today
         LocalDate today = LocalDate.now();
         boolean alreadyMarked = attendanceRepository.existsByStudentAndAttendanceDate(student, today);
 
         if (alreadyMarked) {
-            log.info("Attendance already marked today for: {}", student.getStudentName());
+            log.info("⚠️ Attendance already marked today for: {}", student.getStudentName());
             response.put("status", "already_marked");
             response.put("message", "Attendance already marked today");
             response.put("studentName", student.getStudentName());
@@ -69,38 +60,58 @@ public class AttendanceService {
             return response;
         }
 
-        // Step 4: Mark attendance
+        // ⭐ MODIFIED LOGIC: Allow unpaid students to mark attendance
+        // Determine status based on fee status AND time
+        LocalTime currentTime = LocalTime.now();
+        LocalTime lateThreshold = LocalTime.of(9, 0); // 9:00 AM
+
         AttendanceRecord attendance = new AttendanceRecord();
         attendance.setStudent(student);
         attendance.setRfidUid(rfidUid);
         attendance.setAttendanceDate(today);
-        attendance.setCheckInTime(LocalTime.now());
+        attendance.setCheckInTime(currentTime);
+        attendance.setAccessGranted(true); // Always grant access now
 
-        // Determine status based on time (you can customize this)
-        LocalTime currentTime = LocalTime.now();
-        LocalTime lateThreshold = LocalTime.of(9, 0); // 9:00 AM
-
-        if (currentTime.isAfter(lateThreshold)) {
-            attendance.setStatus(AttendanceRecord.AttendanceStatus.LATE);
+        // Determine status
+        if (student.getFeePaid() == Student.FeeStatus.NO) {
+            // ⭐ UNPAID: Mark as PRESENT_UNPAID (Yellow status)
+            attendance.setStatus(AttendanceRecord.AttendanceStatus.PRESENT_UNPAID);
+            attendance.setFeeStatusAtScan(AttendanceRecord.FeeStatusAtScan.UNPAID);
+            
+            log.info("🟡 Marking as PRESENT_UNPAID for: {}", student.getStudentName());
+            
+            response.put("status", "granted_unpaid");
+            response.put("message", "Attendance marked. Please pay fees soon.");
+            response.put("feeWarning", "Fee payment pending");
+            
         } else {
-            attendance.setStatus(AttendanceRecord.AttendanceStatus.PRESENT);
+            // PAID: Normal flow - check if late
+            if (currentTime.isAfter(lateThreshold)) {
+                attendance.setStatus(AttendanceRecord.AttendanceStatus.LATE);
+            } else {
+                attendance.setStatus(AttendanceRecord.AttendanceStatus.PRESENT);
+            }
+            attendance.setFeeStatusAtScan(AttendanceRecord.FeeStatusAtScan.PAID);
+            
+            log.info("✅ Marking as {} for: {}", 
+                    attendance.getStatus(), student.getStudentName());
+            
+            response.put("status", "granted");
+            response.put("message", "Access granted. Attendance marked successfully.");
         }
 
-        attendance.setFeeStatusAtScan(AttendanceRecord.FeeStatusAtScan.PAID);
-        attendance.setAccessGranted(true);
-
+        // Save attendance record
         attendanceRepository.save(attendance);
 
-        log.info("Attendance marked successfully for: {} at {}",
-                student.getStudentName(), attendance.getCheckInTime());
-
-        // Step 5: Return success response
-        response.put("status", "granted");
-        response.put("message", "Access granted. Attendance marked successfully.");
+        // Common response fields
         response.put("studentName", student.getStudentName());
         response.put("studentId", student.getId());
         response.put("checkInTime", attendance.getCheckInTime().toString());
         response.put("attendanceStatus", attendance.getStatus().toString());
+        response.put("feeStatus", student.getFeePaid().toString());
+
+        log.info("✅ Attendance marked successfully for: {} at {}", 
+                student.getStudentName(), attendance.getCheckInTime());
 
         return response;
     }
@@ -145,5 +156,54 @@ public class AttendanceService {
      */
     public List<AttendanceRecord> getTodaysAttendanceBySchool(Long schoolId) {
         return attendanceRepository.findTodaysAttendanceBySchool(schoolId, LocalDate.now());
+    }
+
+    /**
+     * ⭐ NEW: Get attendance by school, class, and date
+     */
+    public List<AttendanceRecord> getAttendanceBySchoolClassDate(
+            Long schoolId, Long classId, LocalDate date) {
+        if (classId != null) {
+            return attendanceRepository.findAttendanceByClassAndDate(classId, date);
+        }
+        return attendanceRepository.findTodaysAttendanceBySchool(schoolId, date);
+    }
+
+    /**
+     * ⭐ NEW: Get unpaid attendance count for today
+     */
+    public long getTodaysUnpaidAttendanceCount() {
+        return attendanceRepository.countUnpaidAttendanceByDate(LocalDate.now());
+    }
+
+    /**
+     * ⭐ NEW: Get unpaid attendance records for today
+     */
+    public List<AttendanceRecord> getTodaysUnpaidAttendance() {
+        return attendanceRepository.findUnpaidAttendanceByDate(LocalDate.now());
+    }
+
+    /**
+     * ⭐ NEW: Get attendance by school and date range
+     */
+    public List<AttendanceRecord> getAttendanceBySchoolAndDateRange(
+            Long schoolId, LocalDate startDate, LocalDate endDate) {
+        return attendanceRepository.findAttendanceBySchoolAndDateRange(schoolId, startDate, endDate);
+    }
+
+    /**
+     * ⭐ NEW: Get attendance statistics for today
+     */
+    public Map<String, Long> getTodaysAttendanceStats() {
+        List<Object[]> stats = attendanceRepository.getAttendanceStatsByDate(LocalDate.now());
+        Map<String, Long> statsMap = new HashMap<>();
+        
+        for (Object[] stat : stats) {
+            AttendanceRecord.AttendanceStatus status = (AttendanceRecord.AttendanceStatus) stat[0];
+            Long count = (Long) stat[1];
+            statsMap.put(status.toString(), count);
+        }
+        
+        return statsMap;
     }
 }

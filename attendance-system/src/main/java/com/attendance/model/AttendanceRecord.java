@@ -1,7 +1,3 @@
-
-// ============================================
-// Fixed AttendanceRecord.java
-// ============================================
 package com.attendance.model;
 
 import com.fasterxml.jackson.annotation.JsonIgnore;
@@ -25,7 +21,8 @@ import java.time.LocalTime;
         indexes = {
                 @Index(name = "idx_student", columnList = "student_id"),
                 @Index(name = "idx_date", columnList = "attendance_date"),
-                @Index(name = "idx_rfid", columnList = "rfid_uid")
+                @Index(name = "idx_rfid", columnList = "rfid_uid"),
+                @Index(name = "idx_status", columnList = "status")
         }
 )
 @Data
@@ -40,7 +37,7 @@ public class AttendanceRecord {
     // Student & RFID Information
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "student_id", nullable = false)
-    @JsonIgnore  // ← Prevent nested student in attendance records
+    @JsonIgnore
     private Student student;
 
     @Column(name = "rfid_uid", nullable = false, length = 50)
@@ -53,6 +50,7 @@ public class AttendanceRecord {
     @Column(name = "check_in_time", nullable = false)
     private LocalTime checkInTime;
 
+    // ⭐ UPDATED: Added PRESENT_UNPAID status
     @Enumerated(EnumType.STRING)
     @Column(nullable = false)
     private AttendanceStatus status = AttendanceStatus.PRESENT;
@@ -76,12 +74,44 @@ public class AttendanceRecord {
     @Column(name = "created_at", updatable = false)
     private LocalDateTime createdAt;
 
+    // ============================================
     // Enums
+    // ============================================
+
     public enum AttendanceStatus {
-        PRESENT, ABSENT, LATE
+        PRESENT,         // On time + fee paid
+        LATE,           // Late + fee paid
+        PRESENT_UNPAID  // ⭐ NEW: Present but fee not paid (Yellow status)
     }
 
     public enum FeeStatusAtScan {
-        PAID, UNPAID
+        PAID, 
+        UNPAID
+    }
+
+    // ============================================
+    // Helper Methods
+    // ============================================
+
+    /**
+     * Get color code for UI display
+     */
+    public String getStatusColor() {
+        return switch (status) {
+            case PRESENT -> "green";
+            case LATE -> "orange";
+            case PRESENT_UNPAID -> "yellow";
+        };
+    }
+
+    /**
+     * Get status display text
+     */
+    public String getStatusText() {
+        return switch (status) {
+            case PRESENT -> "Present";
+            case LATE -> "Late";
+            case PRESENT_UNPAID -> "Present (Fees Pending)";
+        };
     }
 }

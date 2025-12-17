@@ -14,7 +14,7 @@ const char* ssid = "JioFiber-Jio5g";
 const char* password = "78907890";
 
 
-const char* serverUrl = "http://192.168.29.73:8081/api/attendance/";
+const char* serverUrl = "http://192.168.29.73:8082/api/attendance/";
 
 // RFID Reader
 MFRC522 mfrc522(SS_PIN, RST_PIN);

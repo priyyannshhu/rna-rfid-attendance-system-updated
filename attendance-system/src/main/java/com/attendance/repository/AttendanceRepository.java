@@ -46,23 +46,81 @@ public interface AttendanceRepository extends JpaRepository<AttendanceRecord, Lo
             @Param("date") LocalDate date
     );
 
-    // Get attendance by class and date
+    // ⭐ NEW: Get attendance by class and date
     @Query("SELECT a FROM AttendanceRecord a " +
             "JOIN a.student s " +
-            "WHERE s.classEntity.id = :classId AND a.attendanceDate = :date")
+            "WHERE s.classEntity.id = :classId AND a.attendanceDate = :date " +
+            "ORDER BY a.checkInTime")
     List<AttendanceRecord> findAttendanceByClassAndDate(
             @Param("classId") Long classId,
             @Param("date") LocalDate date
     );
 
+    // ⭐ NEW: Get attendance by class, section and date
+    @Query("SELECT a FROM AttendanceRecord a " +
+            "JOIN a.student s " +
+            "WHERE s.classEntity.id = :classId " +
+            "AND s.section.id = :sectionId " +
+            "AND a.attendanceDate = :date " +
+            "ORDER BY a.checkInTime")
+    List<AttendanceRecord> findAttendanceByClassSectionAndDate(
+            @Param("classId") Long classId,
+            @Param("sectionId") Long sectionId,
+            @Param("date") LocalDate date
+    );
+
+    // ⭐ NEW: Get attendance by school and date range
+    @Query("SELECT a FROM AttendanceRecord a " +
+            "JOIN a.student s " +
+            "WHERE s.school.id = :schoolId " +
+            "AND a.attendanceDate BETWEEN :startDate AND :endDate " +
+            "ORDER BY a.attendanceDate DESC, a.checkInTime")
+    List<AttendanceRecord> findAttendanceBySchoolAndDateRange(
+            @Param("schoolId") Long schoolId,
+            @Param("startDate") LocalDate startDate,
+            @Param("endDate") LocalDate endDate
+    );
+
+    // ⭐ NEW: Count unpaid attendance for today
+    @Query("SELECT COUNT(a) FROM AttendanceRecord a " +
+            "WHERE a.attendanceDate = :date " +
+            "AND a.status = 'PRESENT_UNPAID'")
+    long countUnpaidAttendanceByDate(@Param("date") LocalDate date);
+
+    // ⭐ NEW: Get unpaid attendance records for today
+    @Query("SELECT a FROM AttendanceRecord a " +
+            "WHERE a.attendanceDate = :date " +
+            "AND a.status = 'PRESENT_UNPAID' " +
+            "ORDER BY a.checkInTime")
+    List<AttendanceRecord> findUnpaidAttendanceByDate(@Param("date") LocalDate date);
+
     // Get attendance percentage for student
     @Query("SELECT COUNT(a) FROM AttendanceRecord a " +
             "WHERE a.student.id = :studentId " +
             "AND a.attendanceDate BETWEEN :startDate AND :endDate " +
-            "AND a.status = 'PRESENT'")
+            "AND (a.status = 'PRESENT' OR a.status = 'LATE' OR a.status = 'PRESENT_UNPAID')")
     long countPresentDays(
             @Param("studentId") Long studentId,
             @Param("startDate") LocalDate startDate,
             @Param("endDate") LocalDate endDate
+    );
+
+    // ⭐ NEW: Get attendance statistics by status
+    @Query("SELECT a.status, COUNT(a) FROM AttendanceRecord a " +
+            "WHERE a.attendanceDate = :date " +
+            "GROUP BY a.status")
+    List<Object[]> getAttendanceStatsByDate(@Param("date") LocalDate date);
+
+    // ⭐ NEW: Get attendance by school and status
+    @Query("SELECT a FROM AttendanceRecord a " +
+            "JOIN a.student s " +
+            "WHERE s.school.id = :schoolId " +
+            "AND a.attendanceDate = :date " +
+            "AND a.status = :status " +
+            "ORDER BY a.checkInTime")
+    List<AttendanceRecord> findAttendanceBySchoolDateAndStatus(
+            @Param("schoolId") Long schoolId,
+            @Param("date") LocalDate date,
+            @Param("status") AttendanceRecord.AttendanceStatus status
     );
 }

@@ -1,11 +1,13 @@
-// src/components/Navbar.jsx
 import React from 'react';
-import { Bell, User, Search } from 'lucide-react';
+import { useAuth } from '../context/AuthContext';
+import { LogOut, User, School } from 'lucide-react';
 
 const Navbar = () => {
+  const { user, logout, getSchoolName } = useAuth();
+
   const navbarStyle = {
     backgroundColor: 'white',
-    borderBottom: '1px solid #e5e7eb',
+    borderBottom: '1px solid var(--gray-200)',
     padding: '1rem 2rem',
     display: 'flex',
     justifyContent: 'space-between',
@@ -13,77 +15,101 @@ const Navbar = () => {
     position: 'sticky',
     top: 0,
     zIndex: 50,
-    boxShadow: '0 1px 3px 0 rgba(0, 0, 0, 0.1)',
+    boxShadow: 'var(--shadow)',
+    fontFamily: 'Poppins, sans-serif',
   };
 
-  const searchContainerStyle = {
+  const schoolBadgeStyle = {
     display: 'flex',
     alignItems: 'center',
-    backgroundColor: '#f9fafb',
-    borderRadius: '0.5rem',
+    gap: '0.5rem',
     padding: '0.5rem 1rem',
-    flex: 1,
-    maxWidth: '400px',
-    marginLeft: '2rem',
-  };
-
-  const searchInputStyle = {
-    border: 'none',
-    backgroundColor: 'transparent',
-    marginLeft: '0.5rem',
-    outline: 'none',
-    width: '100%',
+    background: 'linear-gradient(135deg, var(--primary-bg) 0%, var(--info-bg) 100%)',
+    borderRadius: 'var(--radius-full)',
     fontSize: '0.875rem',
+    fontWeight: '600',
+    color: 'var(--primary-dark)',
   };
 
-  const rightSectionStyle = {
+  const userSectionStyle = {
     display: 'flex',
     alignItems: 'center',
     gap: '1.5rem',
   };
 
-  const iconButtonStyle = {
-    width: '2.5rem',
-    height: '2.5rem',
-    borderRadius: '50%',
+  const userInfoStyle = {
+    textAlign: 'right',
+  };
+
+  const logoutButtonStyle = {
+    padding: '0.625rem 1.25rem',
+    background: 'linear-gradient(135deg, var(--danger) 0%, var(--danger-dark) 100%)',
+    color: 'white',
+    border: 'none',
+    borderRadius: 'var(--radius-md)',
+    cursor: 'pointer',
     display: 'flex',
     alignItems: 'center',
-    justifyContent: 'center',
-    cursor: 'pointer',
-    transition: 'background-color 0.2s',
-    backgroundColor: 'transparent',
+    gap: '0.5rem',
+    fontSize: '0.875rem',
+    fontWeight: '600',
+    transition: 'var(--transition)',
   };
 
   return (
     <nav style={navbarStyle}>
-      <div style={{ display: 'flex', alignItems: 'center', flex: 1 }}>
-        <h1 style={{ fontSize: '1.5rem', fontWeight: '700', color: '#3b82f6', margin: 0 }}>
+      <div style={{ display: 'flex', alignItems: 'center', gap: '1.5rem' }}>
+        <h1 style={{
+          fontSize: '1.5rem',
+          fontWeight: '700',
+          background: 'linear-gradient(135deg, var(--primary) 0%, var(--primary-dark) 100%)',
+          WebkitBackgroundClip: 'text',
+          WebkitTextFillColor: 'transparent',
+          margin: 0,
+        }}>
           🎓 Attendance System
         </h1>
         
-        <div style={searchContainerStyle}>
-          <Search size={18} color="#6b7280" />
-          <input
-            type="text"
-            placeholder="Search students, classes..."
-            style={searchInputStyle}
-          />
+        <div style={schoolBadgeStyle}>
+          <School size={16} />
+          <span>{getSchoolName()}</span>
         </div>
       </div>
 
-      <div style={rightSectionStyle}>
-        <div style={iconButtonStyle}>
-          <Bell size={20} color="#6b7280" />
+      <div style={userSectionStyle}>
+        <div style={userInfoStyle}>
+          <p style={{
+            fontSize: '0.875rem',
+            fontWeight: '600',
+            margin: 0,
+            color: 'var(--gray-900)',
+          }}>
+            {user?.fullName}
+          </p>
+          <p style={{
+            fontSize: '0.75rem',
+            color: 'var(--gray-600)',
+            margin: 0,
+          }}>
+            {user?.role === 'SUPER_ADMIN' ? '👑 Super Admin' : '🏫 School Admin'}
+          </p>
         </div>
-        <div style={iconButtonStyle}>
-          <User size={20} color="#6b7280" />
-        </div>
-        <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem' }}>
-          <div>
-            <p style={{ fontSize: '0.875rem', fontWeight: '500', margin: 0 }}>Admin User</p>
-            <p style={{ fontSize: '0.75rem', color: '#6b7280', margin: 0 }}>admin@school.com</p>
-          </div>
-        </div>
+
+        <button
+          onClick={logout}
+          style={logoutButtonStyle}
+          onMouseOver={(e) => {
+            e.target.style.transform = 'translateY(-2px)';
+            e.target.style.boxShadow = 'var(--shadow-lg)';
+          }}
+          onMouseOut={(e) => {
+            e.target.style.transform = 'translateY(0)';
+            e.target.style.boxShadow = 'none';
+          }}
+        >
+          <LogOut size={16} />
+          Logout
+        </button>
       </div>
     </nav>
   );
